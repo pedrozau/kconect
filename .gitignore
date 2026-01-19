@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*$py.class
+instance/
+.env
+.venv/
+env/
+venv/
+*.db
+*.sqlite3
+thumbnails/
+
+# Node.js
+node_modules/
+tailwindcss

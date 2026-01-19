@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    /* Override base layout for player page */
+    #main-content {
+        padding: 0 !important;
+    }
+
+    .player-page-container {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+        padding: 1rem;
+        max-width: 1800px;
+        margin: 0 auto;
+    }
+
+    .player-wrapper {
+        width: 100%;
+        aspect-ratio: 16/9;
+        max-height: 80vh;
+    }
+
+    .player-info-section {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .player-sidebar {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    @media (min-width: 1024px) {
+        .player-page-container {
+            flex-direction: row;
+            align-items: flex-start;
+        }
+
+        .player-main {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .player-sidebar {
+            width: 400px;
+            flex-shrink: 0;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+    }
+</style>
+
+<!-- Load Advanced Player CSS -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/advanced-player.css') }}">
+
+<div class="player-page-container">
+    <!-- Main Player Section -->
+    <div class="player-main">
+        <!-- Back Button -->
+        <a href="/"
+            class="inline-flex items-center space-x-2 text-slate-400 hover:text-white transition-colors mb-3 group">
+            <svg class="w-5 h-5 transform group-hover:-translate-x-1 transition-transform" fill="none"
+                stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18">
+                </path>
+            </svg>
+            <span class="text-sm font-medium">Voltar</span>
+        </a>
+
+        <!-- Advanced Video Player -->
+        <div class="player-wrapper">
+            <div id="advanced-video-player"></div>
+        </div>
+
+        <!-- Video Info -->
+        <div class="player-info-section">
+            <h1 class="text-2xl font-bold text-white mt-4" id="video-title-display">Loading...</h1>
+
+            <div class="flex flex-wrap items-center gap-3 text-sm text-slate-400">
+                <span id="video-size-display"></span>
+                <span>•</span>
+                <span id="video-format-display"></span>
+                <span>•</span>
+                <span id="video-folder-display" class="bg-slate-800 px-2 py-1 rounded"></span>
+            </div>
+
+            <!-- Actions -->
+            <div class="flex items-center gap-2">
+                <button id="fav-btn" onclick="toggleFavorite()"
+                    class="flex items-center space-x-2 bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-full transition-colors group">
+                    <svg id="fav-icon" class="w-5 h-5 text-slate-400 group-hover:text-red-500 transition-colors"
+                        fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z">
+                        </path>
+                    </svg>
+                    <span id="fav-text">Favoritar</span>
+                </button>
+            </div>
+
+            <!-- Description -->
+            <div class="bg-slate-800/50 rounded-lg p-4 text-sm text-slate-300">
+                <p class="font-semibold text-white mb-1">Detalhes do arquivo</p>
+                <p class="break-all">Caminho: <span id="video-path-display"
+                        class="font-mono text-xs text-slate-400 select-all"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar: Playlist / Up Next -->
+    <div class="player-sidebar">
+        <div class="mb-3">
+            <h3 class="font-bold text-lg text-white">Próximos vídeos</h3>
+            <p class="text-xs text-slate-400" id="playlist-info">Carregando playlist...</p>
+        </div>
+
+        <div id="playlist-container" class="space-y-3">
+            <!-- Playlist items will be injected here -->
+            <div class="animate-pulse flex space-x-4 p-2">
+                <div class="bg-slate-700 h-20 w-36 rounded"></div>
+                <div class="flex-1 space-y-2 py-1">
+                    <div class="h-4 bg-slate-700 rounded w-3/4"></div>
+                    <div class="h-3 bg-slate-700 rounded w-1/2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Load Advanced Player JS -->
+<script src="{{ url_for('static', filename='js/advanced-player.js') }}"></script>
+
+<script>
+    const videoId = {{ video_id }};
+    let player;
+    let videoData;
+    let currentFolder = null;
+
+    async function initPlayer() {
+        try {
+            // 1. Fetch Video Details
+            const res = await fetch(`/api/videos/${videoId}`);
+            if (!res.ok) throw new Error('Video not found');
+            videoData = await res.json();
+
+            // Update page info
+            document.getElementById('video-title-display').innerText = videoData.filename;
+            document.getElementById('video-size-display').innerText = formatSize(videoData.size);
+            document.getElementById('video-format-display').innerText = videoData.format.toUpperCase();
+            document.getElementById('video-folder-display').innerText = videoData.folder === '.' ? 'Root' : videoData.folder;
+            document.getElementById('video-path-display').innerText = videoData.path || 'Hidden';
+
+            currentFolder = videoData.folder;
+
+            // 2. Initialize Advanced Player
+            player = new AdvancedVideoPlayer('advanced-video-player', {
+                src: `/api/videos/${videoId}/stream`,
+                poster: `/api/videos/${videoId}/thumbnail`,
+                title: videoData.filename,
+                autoplay: false,
+                muted: false,
+                theme: 'dark',
+                // Optional: Add subtitles if available
+                // subtitles: `/api/videos/${videoId}/subtitles.vtt`,
+                // Optional: Add chapters if available
+                // chapters: [
+                //     { time: 0, title: 'Introduction' },
+                //     { time: 120, title: 'Main Content' }
+                // ],
+                // qualities: [
+                //     { label: '1080p', src: `/api/videos/${videoId}/stream?quality=1080` },
+                //     { label: '720p', src: `/api/videos/${videoId}/stream?quality=720` },
+                //     { label: '480p', src: `/api/videos/${videoId}/stream?quality=480` }
+                // ],
+                onEnded: playNextVideo
+            });
+
+            // 3. Load History & Resume Playback
+            loadHistory();
+
+            // 4. Setup Auto-save History
+            setInterval(() => {
+                if (player && player.state.playing) {
+                    saveHistory();
+                }
+            }, 5000);
+
+            // 5. Load Favorites
+            checkFavorite();
+
+            // 6. Load Playlist
+            loadPlaylist(videoData.folder, videoData.id);
+
+        } catch (e) {
+            console.error("Error initializing player:", e);
+            alert("Erro ao carregar vídeo");
+        }
+    }
+
+    async function loadPlaylist(folder, currentId) {
+        try {
+            const url = `/api/videos?folder=${encodeURIComponent(folder)}`;
+            const res = await fetch(url);
+            const videos = await res.json();
+
+            const container = document.getElementById('playlist-container');
+            document.getElementById('playlist-info').innerText = `${videos.length} vídeos em ${folder === '.' ? 'Root' : folder}`;
+
+            container.innerHTML = videos.map(v => {
+                const isCurrent = v.id === currentId;
+                return `
+                <div onclick="window.location.href='/player/${v.id}'" 
+                     class="flex gap-2 p-2 rounded-lg cursor-pointer transition-colors group ${isCurrent ? 'bg-slate-800 ring-1 ring-blue-500' : 'hover:bg-slate-800'}">
+                    
+                    <!-- Thumbnail -->
+                    <div class="relative w-32 flex-shrink-0 aspect-video bg-black rounded overflow-hidden">
+                        <img src="/api/videos/${v.id}/thumbnail" 
+                             class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
+                             onerror="this.src='https://via.placeholder.com/160x90/000000/FFFFFF?text=No+Thumb'">
+                        <div class="absolute bottom-1 right-1 bg-black/80 text-[10px] px-1 rounded text-white">
+                            ${formatDuration(v.duration)}
+                        </div>
+                    </div>
+                    
+                    <!-- Info -->
+                    <div class="flex-1 min-w-0 flex flex-col justify-center">
+                        <h4 class="text-sm font-medium text-white line-clamp-2 leading-tight mb-1 ${isCurrent ? 'text-blue-500' : ''}">
+                            ${v.filename}
+                        </h4>
+                        <p class="text-xs text-slate-400">${formatSize(v.size)}</p>
+                        ${isCurrent ? '<p class="text-xs text-blue-500 mt-1 font-semibold">Reproduzindo agora</p>' : ''}
+                    </div>
+                </div>
+                `;
+            }).join('');
+
+        } catch (e) {
+            console.error("Error loading playlist:", e);
+        }
+    }
+
+    async function toggleFavorite() {
+        try {
+            const res = await fetch(`/api/favorites/${videoId}`, { method: 'POST' });
+            const data = await res.json();
+            updateFavoriteUI(data.is_favorite);
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    async function checkFavorite() {
+        try {
+            const res = await fetch(`/api/favorites/${videoId}`);
+            const data = await res.json();
+            updateFavoriteUI(data.is_favorite);
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    function updateFavoriteUI(isFav) {
+        const icon = document.getElementById('fav-icon');
+        const text = document.getElementById('fav-text');
+
+        if (isFav) {
+            icon.classList.add('text-red-500', 'fill-current');
+            icon.classList.remove('text-slate-400');
+            text.innerText = 'Favoritado';
+            text.classList.add('text-red-500');
+        } else {
+            icon.classList.remove('text-red-500', 'fill-current');
+            icon.classList.add('text-slate-400');
+            text.innerText = 'Favoritar';
+            text.classList.remove('text-red-500');
+        }
+    }
+
+    async function saveHistory() {
+        if (!player) return;
+        const pos = player.getCurrentTime();
+        if (pos > 0) {
+            await fetch(`/api/history/${videoId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ position: pos })
+            });
+        }
+    }
+
+    async function loadHistory() {
+        try {
+            const res = await fetch(`/api/history/${videoId}`);
+            const data = await res.json();
+            if (data.position > 0 && player) {
+                player.setCurrentTime(data.position);
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    function formatSize(bytes) {
+        if (bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function formatDuration(seconds) {
+        if (!seconds) return '--:--';
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}:${s.toString().padStart(2, '0')}`;
+    }
+
+    async function playNextVideo() {
+        try {
+            console.log("Video ended. Fetching next video...");
+            const res = await fetch(`/api/videos/${videoId}/next`);
+            const nextVideo = await res.json();
+
+            if (nextVideo && nextVideo.id) {
+                console.log("Playing next video:", nextVideo.filename);
+                window.location.href = `/player/${nextVideo.id}`;
+            } else {
+                console.log("No next video found.");
+            }
+        } catch (e) {
+            console.error("Error fetching next video:", e);
+        }
+    }
+
+    // Initialize player when page loads
+    initPlayer();
+</script>
+{% endblock %}

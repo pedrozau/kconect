@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto">
+    <!-- Back Button -->
+    <div class="mb-4">
+        <a href="/youtube" class="inline-flex items-center text-slate-400 hover:text-white transition-colors">
+            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18">
+                </path>
+            </svg>
+            Back to YouTube
+        </a>
+    </div>
+
+    <!-- Channel Header -->
+    <div class="bg-slate-800 rounded-lg p-6 mb-6">
+        <div class="flex flex-col md:flex-row items-start md:items-center gap-4">
+            <img id="channel-thumbnail" src="" alt="Channel" class="w-24 h-24 rounded-full" />
+            <div class="flex-1">
+                <h1 id="channel-title" class="text-3xl font-bold mb-2">Loading...</h1>
+                <p id="channel-stats" class="text-slate-400">Loading...</p>
+                <p id="channel-description" class="text-slate-300 mt-2 line-clamp-2">Loading...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Videos Section -->
+    <div>
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-2xl font-bold">Videos</h2>
+            <span id="video-count" class="text-slate-400">0 videos</span>
+        </div>
+
+        <div id="videos-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <!-- Videos will be loaded here -->
+            <div class="col-span-full text-center py-8">
+                <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                <p class="text-slate-400 mt-2">Loading videos...</p>
+            </div>
+        </div>
+
+        <!-- Load More Button -->
+        <div class="mt-6 text-center">
+            <button id="load-more-btn" onclick="loadMoreVideos()"
+                class="px-6 py-3 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors hidden">
+                Load More
+            </button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const channelId = "{{ channel_id }}";
+    let nextPageToken = null;
+
+    // Load channel details
+    async function loadChannelDetails() {
+        try {
+            const response = await fetch(`/api/youtube/channels?channel_id=${channelId}`);
+            const data = await response.json();
+
+            if (data.channels && data.channels.length > 0) {
+                const channel = data.channels[0];
+
+                document.getElementById('channel-thumbnail').src = channel.thumbnail_url;
+                document.getElementById('channel-title').textContent = channel.title;
+                document.getElementById('channel-stats').textContent =
+                    `${formatNumber(channel.subscriber_count)} subscribers • ${channel.video_count} videos`;
+                document.getElementById('channel-description').textContent = channel.description || '';
+
+                // Update page title
+                document.title = `${channel.title} - kconect`;
+            }
+        } catch (error) {
+            console.error('Error loading channel details:', error);
+        }
+    }
+
+    // Load channel videos
+    async function loadChannelVideos(pageToken = null) {
+        try {
+            const params = new URLSearchParams();
+            params.append('max_results', '20');
+            if (pageToken) params.append('page_token', pageToken);
+
+            const response = await fetch(`/api/youtube/channels/${channelId}/videos?${params}`);
+            const data = await response.json();
+
+            renderVideos(data.videos, pageToken === null);
+
+            nextPageToken = data.next_page_token;
+
+            // Show/hide load more button
+            const loadMoreBtn = document.getElementById('load-more-btn');
+            if (nextPageToken) {
+                loadMoreBtn.classList.remove('hidden');
+            } else {
+                loadMoreBtn.classList.add('hidden');
+            }
+
+            document.getElementById('video-count').textContent = `${data.videos.length}${nextPageToken ? '+' : ''} videos`;
+        } catch (error) {
+            console.error('Error loading videos:', error);
+            const container = document.getElementById('videos-grid');
+            container.innerHTML = `
+                <div class="col-span-full text-center py-8 text-slate-400">
+                    Failed to load videos
+                </div>
+            `;
+        }
+    }
+
+    function loadMoreVideos() {
+        if (nextPageToken) {
+            loadChannelVideos(nextPageToken);
+        }
+    }
+
+    function renderVideos(videos, clearFirst = true) {
+        const container = document.getElementById('videos-grid');
+
+        if (videos.length === 0) {
+            container.innerHTML = `
+                <div class="col-span-full text-center py-8 text-slate-400">
+                    No videos found
+                </div>
+            `;
+            return;
+        }
+
+        const videosHtml = videos.map(video => `
+            <a href="/youtube/player/${video.youtube_id}" class="group block bg-slate-800 rounded-lg overflow-hidden hover:bg-slate-700 transition-all hover:scale-105">
+                <div class="relative">
+                    <img src="${video.thumbnail_url}" alt="${escapeHtml(video.title)}" class="w-full aspect-video object-cover">
+                    <div class="absolute bottom-2 right-2 bg-black/80 px-2 py-1 rounded text-xs font-semibold">
+                        ${video.duration_formatted}
+                    </div>
+                </div>
+                <div class="p-3">
+                    <h3 class="font-semibold line-clamp-2 group-hover:text-primary transition-colors">${escapeHtml(video.title)}</h3>
+                    <p class="text-xs text-slate-500 mt-1">${video.view_count_formatted} views</p>
+                </div>
+            </a>
+        `).join('');
+
+        if (clearFirst) {
+            container.innerHTML = videosHtml;
+        } else {
+            container.innerHTML += videosHtml;
+        }
+    }
+
+    function formatNumber(num) {
+        if (num >= 1000000) {
+            return (num / 1000000).toFixed(1) + 'M';
+        } else if (num >= 1000) {
+            return (num / 1000).toFixed(1) + 'K';
+        }
+        return num.toString();
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', () => {
+        loadChannelDetails();
+        loadChannelVideos();
+    });
+</script>
+{% endblock %}

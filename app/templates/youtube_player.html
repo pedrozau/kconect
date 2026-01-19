@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto">
+    <!-- Back Button -->
+    <div class="mb-4">
+        <a href="/youtube" class="inline-flex items-center text-slate-400 hover:text-white transition-colors">
+            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18">
+                </path>
+            </svg>
+            Back to YouTube
+        </a>
+    </div>
+
+    <!-- Video Player -->
+    <div class="bg-black rounded-lg overflow-hidden mb-6">
+        <div id="youtube-player"></div>
+    </div>
+
+    <!-- Video Info -->
+    <div class="mb-6">
+        <h1 id="video-title" class="text-2xl md:text-3xl font-bold mb-3">Loading...</h1>
+
+        <div class="flex flex-wrap items-center gap-4 mb-4">
+            <div class="flex items-center gap-2">
+                <span id="video-channel" class="text-slate-300 font-semibold">Loading...</span>
+            </div>
+            <div class="flex items-center gap-4 text-sm text-slate-400">
+                <span id="video-views">0 views</span>
+                <span id="video-likes">0 likes</span>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex gap-2">
+            <button id="favorite-btn" onclick="toggleFavorite()"
+                class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors flex items-center gap-2">
+                <span id="favorite-icon">⭐</span>
+                <span id="favorite-text">Add to Favorites</span>
+            </button>
+        </div>
+
+        <!-- Description -->
+        <div class="mt-6 bg-slate-800 rounded-lg p-4">
+            <h3 class="font-semibold mb-2">Description</h3>
+            <p id="video-description" class="text-slate-300 whitespace-pre-wrap">Loading...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Load YouTube iframe API -->
+<script src="https://www.youtube.com/iframe_api"></script>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const youtubeId = "{{ youtube_id }}";
+    let player;
+    let videoData = null;
+    let isFavorited = false;
+    let watchInterval = null;
+
+    // Load video details
+    async function loadVideoDetails() {
+        try {
+            const response = await fetch(`/api/youtube/video/${youtubeId}`);
+            videoData = await response.json();
+
+            document.getElementById('video-title').textContent = videoData.title;
+            document.getElementById('video-channel').textContent = videoData.channel_title;
+            document.getElementById('video-views').textContent = `${videoData.view_count_formatted} views`;
+            document.getElementById('video-likes').textContent = `${formatNumber(videoData.like_count)} likes`;
+            document.getElementById('video-description').textContent = videoData.description || 'No description available';
+
+            isFavorited = videoData.is_favorited;
+            updateFavoriteButton();
+
+            // Update page title
+            document.title = `${videoData.title} - kconect`;
+        } catch (error) {
+            console.error('Error loading video details:', error);
+        }
+    }
+
+    // Initialize YouTube player
+    function onYouTubeIframeAPIReady() {
+        player = new YT.Player('youtube-player', {
+            height: '480',
+            width: '100%',
+            videoId: youtubeId,
+            playerVars: {
+                autoplay: 1,
+                modestbranding: 1,
+                rel: 0,
+                start: Math.floor(videoData?.last_position || 0)
+            },
+            events: {
+                'onStateChange': onPlayerStateChange
+            }
+        });
+    }
+
+    function onPlayerStateChange(event) {
+        // Start tracking watch progress when playing
+        if (event.data === YT.PlayerState.PLAYING) {
+            startWatchTracking();
+        } else {
+            stopWatchTracking();
+        }
+    }
+
+    function startWatchTracking() {
+        if (watchInterval) return;
+
+        watchInterval = setInterval(() => {
+            if (player && player.getCurrentTime) {
+                const position = player.getCurrentTime();
+                saveWatchProgress(position);
+            }
+        }, 5000); // Save every 5 seconds
+    }
+
+    function stopWatchTracking() {
+        if (watchInterval) {
+            clearInterval(watchInterval);
+            watchInterval = null;
+
+            // Save final position
+            if (player && player.getCurrentTime) {
+                saveWatchProgress(player.getCurrentTime());
+            }
+        }
+    }
+
+    async function saveWatchProgress(position) {
+        try {
+            await fetch(`/api/youtube/history/${youtubeId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ position_seconds: position })
+            });
+        } catch (error) {
+            console.error('Error saving watch progress:', error);
+        }
+    }
+
+    async function toggleFavorite() {
+        try {
+            if (isFavorited) {
+                // Remove from favorites - need to find the favorite ID
+                // For now, we'll just toggle the UI
+                console.log('Remove from favorites not fully implemented yet');
+            } else {
+                // Add to favorites
+                await fetch('/api/youtube/favorites', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ youtube_id: youtubeId })
+                });
+                isFavorited = true;
+                updateFavoriteButton();
+            }
+        } catch (error) {
+            console.error('Error toggling favorite:', error);
+        }
+    }
+
+    function updateFavoriteButton() {
+        const icon = document.getElementById('favorite-icon');
+        const text = document.getElementById('favorite-text');
+
+        if (isFavorited) {
+            icon.textContent = '⭐';
+            text.textContent = 'Favorited';
+        } else {
+            icon.textContent = '☆';
+            text.textContent = 'Add to Favorites';
+        }
+    }
+
+    function formatNumber(num) {
+        if (num >= 1000000) {
+            return (num / 1000000).toFixed(1) + 'M';
+        } else if (num >= 1000) {
+            return (num / 1000).toFixed(1) + 'K';
+        }
+        return num.toString();
+    }
+
+    // Load video details on page load
+    document.addEventListener('DOMContentLoaded', loadVideoDetails);
+
+    // Save progress before leaving
+    window.addEventListener('beforeunload', () => {
+        stopWatchTracking();
+    });
+</script>
+{% endblock %}

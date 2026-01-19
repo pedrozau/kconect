@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <h2 class="text-2xl font-bold mb-6">Settings</h2>
+
+    <div class="bg-slate-800 rounded-lg p-6 mb-6">
+        <h3 class="text-lg font-semibold mb-4">Video Library</h3>
+
+        <div class="mb-4">
+            <label class="block text-sm text-slate-400 mb-2">Current Video Directory</label>
+            <div class="flex items-center space-x-2">
+                <input type="text" id="current-dir" readonly
+                    class="flex-1 bg-slate-900 border border-slate-700 rounded px-4 py-2 text-slate-300">
+                <button onclick="openPicker()"
+                    class="bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded transition-colors">
+                    Change
+                </button>
+            </div>
+        </div>
+
+        <div class="flex justify-end">
+            <button onclick="scanVideos()"
+                class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded transition-colors text-sm">
+                Scan Now
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Directory Picker Modal -->
+<div id="picker-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="bg-slate-800 rounded-lg w-full max-w-4xl shadow-2xl flex flex-col max-h-[80vh]">
+        <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+            <h3 class="font-bold text-lg">Select Directory</h3>
+            <div class="flex space-x-2">
+                <button onclick="loadPath('ROOT')"
+                    class="text-xs bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded text-white"
+                    title="Go to Drives/Root">
+                    System Root
+                </button>
+                <button onclick="closePicker()" class="text-slate-400 hover:text-white">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="flex flex-1 overflow-hidden">
+            <!-- Quick Access Sidebar -->
+            <div class="w-1/3 border-r border-slate-700 p-2 overflow-y-auto bg-slate-900/50">
+                <h4 class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 px-2">Quick Access</h4>
+                <div id="quick-access-list" class="space-y-1">
+                    <!-- Dynamic Items -->
+                    <div class="animate-pulse space-y-2">
+                        <div class="h-8 bg-slate-800 rounded"></div>
+                        <div class="h-8 bg-slate-800 rounded"></div>
+                        <div class="h-8 bg-slate-800 rounded"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Browser -->
+            <div class="flex-1 flex flex-col min-w-0">
+                <div class="p-2 bg-slate-900 border-b border-slate-700 text-sm font-mono truncate px-4"
+                    id="picker-path">
+                    /
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-2" id="picker-list">
+                    <!-- Items -->
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-slate-700 flex justify-end space-x-2">
+            <button onclick="closePicker()"
+                class="px-4 py-2 rounded hover:bg-slate-700 transition-colors">Cancel</button>
+            <button onclick="selectCurrentDir()"
+                class="bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded transition-colors">
+                Select This Folder
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentPath = '';
+
+    async function loadSettings() {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+        document.getElementById('current-dir').value = data.video_dir;
+    }
+
+    async function openPicker() {
+        document.getElementById('picker-modal').classList.remove('hidden');
+        document.getElementById('picker-modal').classList.add('flex');
+
+        // Load Quick Access
+        loadQuickAccess();
+
+        await loadPath(document.getElementById('current-dir').value || '/');
+    }
+
+    async function loadQuickAccess() {
+        try {
+            const res = await fetch('/api/system/directories');
+            const data = await res.json();
+
+            const list = document.getElementById('quick-access-list');
+            list.innerHTML = '';
+
+            // Define icons for known types
+            const icons = {
+                'home': '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>',
+                'documents': '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>',
+                'downloads': '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>',
+                'videos': '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>',
+                'pictures': '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>',
+                'music': '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path></svg>',
+                'desktop': '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>'
+            };
+
+            // Sort order
+            const order = ['home', 'desktop', 'documents', 'downloads', 'videos', 'pictures', 'music'];
+
+            // Filter and sort items
+            const sortedItems = order
+                .filter(key => data.directories[key])
+                .map(key => ({ key, ...data.directories[key] }));
+
+            sortedItems.forEach(item => {
+                const icon = icons[item.key] || icons['documents'];
+                const el = document.createElement('div');
+                el.className = 'flex items-center px-3 py-2 rounded cursor-pointer hover:bg-slate-700 text-slate-300 hover:text-white transition-colors text-sm';
+                el.innerHTML = `${icon}<span class="ml-2">${item.name}</span>`;
+                el.onclick = () => loadPath(item.path);
+                list.appendChild(el);
+            });
+
+        } catch (e) {
+            console.error('Failed to load quick access', e);
+        }
+    }
+
+    function closePicker() {
+        document.getElementById('picker-modal').classList.add('hidden');
+        document.getElementById('picker-modal').classList.remove('flex');
+    }
+
+    async function loadPath(path) {
+        try {
+            const res = await fetch(`/api/system/browse?path=${encodeURIComponent(path)}`);
+            if (!res.ok) throw new Error('Failed to load path');
+
+            const data = await res.json();
+            currentPath = data.current_path;
+            document.getElementById('picker-path').innerText = currentPath;
+
+            const list = document.getElementById('picker-list');
+            list.innerHTML = data.items.map(item => `
+                <div onclick="loadPath('${item.path.replace(/\\/g, '\\\\')}')" class="flex items-center p-2 hover:bg-slate-700 rounded cursor-pointer group">
+                    <svg class="w-5 h-5 ${item.type === 'drive' ? 'text-blue-500' : 'text-yellow-500'} mr-3" fill="currentColor" viewBox="0 0 20 20">
+                        ${item.type === 'drive'
+                    ? '<path d="M2 4a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H4a2 2 0 01-2-2V4z"></path>'
+                    : '<path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path>'}
+                    </svg>
+                    <span class="text-sm group-hover:text-white text-slate-300">${item.name}</span>
+                </div>
+            `).join('');
+
+        } catch (e) {
+            console.error(e);
+            alert('Error accessing directory');
+        }
+    }
+
+    async function selectCurrentDir() {
+        try {
+            const res = await fetch('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video_dir: currentPath })
+            });
+
+            if (res.ok) {
+                document.getElementById('current-dir').value = currentPath;
+                closePicker();
+                // Optional: trigger scan automatically
+                if (confirm('Directory updated. Scan now?')) {
+                    scanVideos();
+                }
+            } else {
+                alert('Failed to update settings');
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    loadSettings();
+</script>
+{% endblock %}

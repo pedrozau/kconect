@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="flex flex-col h-full">
+    <!-- Header / Breadcrumbs -->
+    <div class="flex items-center justify-between mb-4 sm:mb-6 px-1">
+        <div class="flex items-center space-x-2 text-base sm:text-lg font-semibold">
+            <button onclick="showFolders()" class="hover:text-primary transition-colors min-h-[44px]">Library</button>
+            <span id="breadcrumb-separator" class="text-slate-500 hidden">/</span>
+            <span id="current-folder-name" class="text-primary hidden truncate max-w-[150px] sm:max-w-none"></span>
+        </div>
+
+        <div class="flex items-center space-x-2 sm:space-x-3">
+            <button onclick="showQRCode()"
+                class="p-2 bg-slate-800 hover:bg-slate-700 rounded-full text-slate-400 hover:text-white transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
+                title="Show QR Code">
+                <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z">
+                    </path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Folder Grid -->
+    <div id="folder-grid"
+        class="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 mb-8">
+        <!-- Folders injected here -->
+    </div>
+
+    <!-- Video Grid -->
+    <div id="video-grid"
+        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 sm:gap-6 overflow-y-auto pb-10 hidden">
+        <!-- Videos injected here -->
+    </div>
+</div>
+
+<!-- QR Code Modal -->
+<div id="qr-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-4" onclick="hideQRCode()">
+    <div class="bg-white p-4 sm:p-6 rounded-lg shadow-2xl text-center max-w-sm w-full"
+        onclick="event.stopPropagation()">
+        <h3 class="text-lg sm:text-xl font-bold text-slate-900 mb-3 sm:mb-4">Connect to Server</h3>
+        <img src="/api/qrcode" alt="Server QR Code" class="w-48 h-48 sm:w-64 sm:h-64 mx-auto mb-3 sm:mb-4">
+        <p class="text-slate-600 text-xs sm:text-sm mb-3 sm:mb-4">Scan this code to connect another device.</p>
+        <button onclick="hideQRCode()"
+            class="text-slate-500 hover:text-slate-800 text-sm min-h-[44px] px-4">Close</button>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentFolder = null;
+
+    async function loadFolders() {
+        try {
+            const res = await fetch('/api/folders');
+            const folders = await res.json();
+
+            const grid = document.getElementById('folder-grid');
+
+            // Add "All Videos" special folder
+            let html = `
+                <div onclick="openFolder(null)" class="bg-slate-800 hover:bg-slate-700 rounded-lg p-4 cursor-pointer transition-all hover:ring-2 hover:ring-primary flex flex-col items-center justify-center aspect-[4/3] group">
+                    <svg class="w-12 h-12 text-primary mb-2 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    <span class="font-medium text-center">All Videos</span>
+                    <span class="text-xs text-slate-500 mt-1">Library</span>
+                </div>
+            `;
+
+            html += folders.map(folder => `
+                <div onclick="openFolder('${folder.replace(/'/g, "\\'")}')" class="bg-slate-800 hover:bg-slate-700 rounded-lg p-4 cursor-pointer transition-all hover:ring-2 hover:ring-primary flex flex-col items-center justify-center aspect-[4/3] group">
+                    <svg class="w-12 h-12 text-yellow-500 mb-2 group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path></svg>
+                    <span class="font-medium text-center truncate w-full px-2" title="${folder}">${folder === '.' ? 'Root' : folder}</span>
+                </div>
+            `).join('');
+
+            grid.innerHTML = html;
+        } catch (e) {
+            console.error("Error loading folders", e);
+        }
+    }
+
+    function openFolder(folder) {
+        currentFolder = folder;
+
+        // Update Breadcrumbs
+        const sep = document.getElementById('breadcrumb-separator');
+        const name = document.getElementById('current-folder-name');
+
+        if (folder) {
+            sep.classList.remove('hidden');
+            name.classList.remove('hidden');
+            name.innerText = folder === '.' ? 'Root' : folder;
+        } else {
+            sep.classList.remove('hidden');
+            name.classList.remove('hidden');
+            name.innerText = 'All Videos';
+        }
+
+        // Toggle Views
+        document.getElementById('folder-grid').classList.add('hidden');
+        document.getElementById('video-grid').classList.remove('hidden');
+
+        loadVideos();
+    }
+
+    function showFolders() {
+        currentFolder = null;
+
+        // Update Breadcrumbs
+        document.getElementById('breadcrumb-separator').classList.add('hidden');
+        document.getElementById('current-folder-name').classList.add('hidden');
+
+        // Toggle Views
+        document.getElementById('folder-grid').classList.remove('hidden');
+        document.getElementById('video-grid').classList.add('hidden');
+    }
+
+    async function loadVideos(query = '') {
+        const grid = document.getElementById('video-grid');
+        grid.innerHTML = '<div class="col-span-full text-center py-12 text-slate-500">Loading videos...</div>';
+
+        try {
+            let url = query ? `/api/videos?q=${encodeURIComponent(query)}` : '/api/videos';
+            if (currentFolder) {
+                url += (url.includes('?') ? '&' : '?') + `folder=${encodeURIComponent(currentFolder)}`;
+            }
+
+            const res = await fetch(url);
+            const videos = await res.json();
+
+            if (videos.length === 0) {
+                grid.innerHTML = '<div class="col-span-full text-center py-12 text-slate-500">No videos found.</div>';
+                return;
+            }
+
+            grid.innerHTML = videos.map(video => `
+                <div class="bg-slate-800 rounded-lg overflow-hidden hover:ring-2 hover:ring-primary transition-all cursor-pointer group" onclick="window.location.href='/player/${video.id}'">
+                    <div class="aspect-video bg-black relative">
+                        <img src="/api/videos/${video.id}/thumbnail" 
+                             class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
+                             onerror="this.src='https://via.placeholder.com/320x180/000000/FFFFFF?text=No+Thumbnail'">
+                        <div class="absolute bottom-2 right-2 bg-black/80 text-xs px-1.5 py-0.5 rounded">
+                            ${formatDuration(video.duration)}
+                        </div>
+                    </div>
+                    <div class="p-3">
+                        <h3 class="font-medium text-sm truncate" title="${video.filename}">${video.filename}</h3>
+                        <div class="flex justify-between items-center mt-2 text-xs text-slate-400">
+                            <span>${formatSize(video.size)}</span>
+                            <span class="truncate max-w-[80px]" title="${video.folder}">${video.folder === '.' ? 'Root' : video.folder}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+        } catch (e) {
+            console.error(e);
+            grid.innerHTML = '<div class="col-span-full text-center py-12 text-red-500">Error loading videos</div>';
+        }
+    }
+
+    function showQRCode() {
+        document.getElementById('qr-modal').classList.remove('hidden');
+        document.getElementById('qr-modal').classList.add('flex');
+    }
+
+    function hideQRCode() {
+        document.getElementById('qr-modal').classList.add('hidden');
+        document.getElementById('qr-modal').classList.remove('flex');
+    }
+
+    function formatSize(bytes) {
+        if (bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function formatDuration(seconds) {
+        if (!seconds) return '--:--';
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}:${s.toString().padStart(2, '0')}`;
+    }
+
+    // Initial load
+    loadFolders();
+    // Don't load videos initially, show folders first
+    // loadVideos();
+
+    // Listen for search
+    window.addEventListener('search', (e) => {
+        // If searching, switch to video view automatically
+        if (e.detail) {
+            openFolder(null); // Switch to all videos view
+            loadVideos(e.detail);
+        }
+    });
+</script>
+{% endblock %}

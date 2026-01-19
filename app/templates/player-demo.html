@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Player - Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="../static/css/advanced-player.css">
+    <style>
+        body {
+            background: #0f172a;
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+    </style>
+</head>
+
+<body class="p-8">
+    <div class="max-w-6xl mx-auto">
+        <h1 class="text-3xl font-bold mb-2">🎥 Advanced Video Player</h1>
+        <p class="text-slate-400 mb-8">Player de vídeo estilo YouTube com todos os recursos</p>
+
+        <!-- Player Container -->
+        <div class="mb-8">
+            <div id="demo-player" style="max-width: 1200px; margin: 0 auto;"></div>
+        </div>
+
+        <!-- Info Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div class="bg-slate-800 rounded-lg p-4">
+                <h3 class="font-bold mb-2">⌨️ Atalhos</h3>
+                <ul class="text-sm text-slate-300 space-y-1">
+                    <li><code class="bg-slate-700 px-1 rounded">K</code> Play/Pause</li>
+                    <li><code class="bg-slate-700 px-1 rounded">J/L</code> ±10s</li>
+                    <li><code class="bg-slate-700 px-1 rounded">F</code> Fullscreen</li>
+                    <li><code class="bg-slate-700 px-1 rounded">M</code> Mute</li>
+                </ul>
+            </div>
+
+            <div class="bg-slate-800 rounded-lg p-4">
+                <h3 class="font-bold mb-2">📱 Mobile</h3>
+                <ul class="text-sm text-slate-300 space-y-1">
+                    <li>Duplo toque: ±10s</li>
+                    <li>Swipe vertical: Volume</li>
+                    <li>Swipe horizontal: Seek</li>
+                    <li>Layout responsivo</li>
+                </ul>
+            </div>
+
+            <div class="bg-slate-800 rounded-lg p-4">
+                <h3 class="font-bold mb-2">⚙️ Recursos</h3>
+                <ul class="text-sm text-slate-300 space-y-1">
+                    <li>Velocidade: 0.25x-2x</li>
+                    <li>Qualidade adaptativa</li>
+                    <li>Legendas WebVTT</li>
+                    <li>Modo teatro/PiP</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- API Examples -->
+        <div class="bg-slate-800 rounded-lg p-6">
+            <h3 class="font-bold text-xl mb-4">🔧 API de Controle</h3>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <button onclick="player.play()" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">Play</button>
+                <button onclick="player.pause()" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">Pause</button>
+                <button onclick="player.skip(-10)" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">-10s</button>
+                <button onclick="player.skip(10)" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">+10s</button>
+                <button onclick="player.setVolume(0.5)" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">Vol
+                    50%</button>
+                <button onclick="player.toggleMute()"
+                    class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">Mute</button>
+                <button onclick="player.setPlaybackRate(1.5)"
+                    class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">1.5x</button>
+                <button onclick="player.toggleFullscreen()"
+                    class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">Fullscreen</button>
+            </div>
+
+            <div class="mt-4 p-4 bg-slate-900 rounded font-mono text-sm">
+                <div>Estado: <span id="state-playing">Pausado</span></div>
+                <div>Tempo: <span id="state-time">0:00</span> / <span id="state-duration">0:00</span></div>
+                <div>Volume: <span id="state-volume">100%</span></div>
+                <div>Velocidade: <span id="state-speed">1x</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../static/js/advanced-player.js"></script>
+    <script>
+        // Initialize player with demo video
+        const player = new AdvancedVideoPlayer('demo-player', {
+            // Use a public demo video (Big Buck Bunny)
+            src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+            poster: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/images/BigBuckBunny.jpg',
+            title: 'Big Buck Bunny - Demo Video',
+            autoplay: false,
+            muted: false,
+            theme: 'dark',
+            // Demo chapters
+            chapters: [
+                { time: 0, title: 'Introdução' },
+                { time: 30, title: 'Cena 1' },
+                { time: 60, title: 'Cena 2' },
+                { time: 120, title: 'Cena 3' }
+            ]
+        });
+
+        // Update state display
+        setInterval(() => {
+            if (!player || !player.state) return;
+
+            document.getElementById('state-playing').textContent = player.state.playing ? 'Reproduzindo' : 'Pausado';
+            document.getElementById('state-time').textContent = formatTime(player.state.currentTime);
+            document.getElementById('state-duration').textContent = formatTime(player.state.duration);
+            document.getElementById('state-volume').textContent = Math.round(player.state.volume * 100) + '%';
+            document.getElementById('state-speed').textContent = player.state.playbackRate + 'x';
+        }, 100);
+
+        function formatTime(seconds) {
+            if (isNaN(seconds)) return '0:00';
+            const m = Math.floor(seconds / 60);
+            const s = Math.floor(seconds % 60);
+            return `${m}:${s.toString().padStart(2, '0')}`;
+        }
+
+        console.log('✅ Player inicializado!');
+        console.log('📖 Use player.* para acessar a API');
+        console.log('Exemplo: player.play(), player.setVolume(0.5), etc.');
+    </script>
+</body>
+
+</html>

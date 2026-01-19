@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto">
+    <!-- Header -->
+    <div class="mb-8">
+        <h1 class="text-3xl font-bold mb-2">Network Mesh</h1>
+        <p class="text-slate-400">Discover and connect to kconect servers on your local network</p>
+    </div>
+
+    <!-- Mesh Status Card -->
+    <div class="bg-slate-800 rounded-lg p-6 mb-6 border border-slate-700">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div>
+                <div class="text-slate-400 text-sm mb-1">Server Name</div>
+                <div class="text-xl font-semibold" id="server-name">Loading...</div>
+            </div>
+            <div>
+                <div class="text-slate-400 text-sm mb-1">Server ID</div>
+                <div class="text-xs font-mono text-slate-300" id="server-id">Loading...</div>
+            </div>
+            <div>
+                <div class="text-slate-400 text-sm mb-1">Discovered Servers</div>
+                <div class="text-xl font-semibold text-primary" id="server-count">0</div>
+            </div>
+            <div>
+                <div class="text-slate-400 text-sm mb-1">Local Videos</div>
+                <div class="text-xl font-semibold text-green-500" id="video-count">0</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Server Grid -->
+    <div class="mb-6 flex justify-between items-center">
+        <h2 class="text-2xl font-bold">Discovered Servers</h2>
+        <button onclick="refreshServers()"
+            class="bg-primary hover:bg-blue-600 text-white px-4 py-2 rounded-lg transition-colors flex items-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                </path>
+            </svg>
+            Refresh
+        </button>
+    </div>
+
+    <div id="server-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Server cards will be injected here -->
+        <div class="col-span-full text-center py-12 text-slate-400">
+            <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9">
+                </path>
+            </svg>
+            <p class="text-lg">Searching for servers...</p>
+            <p class="text-sm mt-2">Make sure other kconect servers are running on your network</p>
+        </div>
+    </div>
+</div>
+
+<!-- Server Details Modal -->
+<div id="server-modal" class="fixed inset-0 bg-black/70 z-50 hidden flex items-center justify-center p-4"
+    onclick="closeModal(event)">
+    <div class="bg-slate-800 rounded-lg max-w-2xl w-full p-6 border border-slate-700" onclick="event.stopPropagation()">
+        <div class="flex justify-between items-start mb-6">
+            <h3 class="text-2xl font-bold" id="modal-server-name">Server Details</h3>
+            <button onclick="closeModal()" class="text-slate-400 hover:text-white">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                    </path>
+                </svg>
+            </button>
+        </div>
+
+        <div id="modal-content" class="space-y-4">
+            <!-- Details will be injected here -->
+        </div>
+
+        <div class="mt-6 flex gap-3">
+            <a id="modal-connect-btn" href="#" target="_blank"
+                class="flex-1 bg-primary hover:bg-blue-600 text-white text-center py-3 rounded-lg transition-colors font-semibold">
+                Connect to Server
+            </a>
+            <button onclick="closeModal()"
+                class="px-6 py-3 bg-slate-700 hover:bg-slate-600 rounded-lg transition-colors">
+                Close
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+<script src="{{ url_for('static', filename='js/mesh.js') }}"></script>
+{% endblock %}
